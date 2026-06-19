@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Márgenes | CECI</title>
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <div class="brand-grain-bg" aria-hidden="true">
+    <div class="brand-grain-layer brand-grain-layer-one"></div>
+    <div class="brand-grain-layer brand-grain-layer-two"></div>
+    <div class="brand-grain-layer brand-grain-layer-three"></div>
+  </div>
+
+  <main class="clientes-page">
+    <div class="clientes-shell">
+      <header class="topbar">
+        <div class="brand-block">
+          <h1>Márgenes</h1>
+          <p>Calcula utilidad por período con ventas, costo de productos y gastos.</p>
+        </div>
+        <div class="topbar-actions">
+          <a href="./dashboard.html" class="dashboard-icon-btn" aria-label="Volver al dashboard">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="2" y="3" width="20" height="14" rx="2"></rect>
+              <line x1="8" y1="21" x2="16" y2="21"></line>
+              <line x1="12" y1="17" x2="12" y2="21"></line>
+            </svg>
+          </a>
+          <button id="logoutBtn" class="danger-btn" type="button">Cerrar sesión</button>
+        </div>
+      </header>
+
+      <section class="dashboard-grid">
+        <article class="card kpi-card wide-card">
+          <div class="dashboard-panel-head">
+            <div>
+              <h2>Filtro de período</h2>
+              <p>Selecciona día, semana, mes o un rango personalizado.</p>
+            </div>
+            <div class="dashboard-filter-actions" style="align-items:flex-end;">
+              <label>Período
+                <select id="periodoInput">
+                  <option value="dia">Día</option>
+                  <option value="semana">Semana</option>
+                  <option value="mes">Mes</option>
+                  <option value="rango">Rango</option>
+                </select>
+              </label>
+              <label>Desde<input type="date" id="desdeInput" /></label>
+              <label>Hasta<input type="date" id="hastaInput" /></label>
+              <button type="button" class="secondary-btn mini-btn" id="hoyBtn">Hoy</button>
+              <button type="button" class="secondary-btn mini-btn" id="semanaBtn">Semana</button>
+              <button type="button" class="secondary-btn mini-btn" id="mesBtn">Mes</button>
+              <button type="button" class="primary-btn" id="cargarBtn">Cargar</button>
+            </div>
+          </div>
+
+          <div class="sales-summary-grid">
+            <div class="sales-summary-box"><span>Ventas</span><strong id="ventasTotalText">S/ 0.00</strong></div>
+            <div class="sales-summary-box"><span>Costo productos</span><strong id="costoProductosText">S/ 0.00</strong></div>
+            <div class="sales-summary-box"><span>Gastos</span><strong id="gastosTotalText">S/ 0.00</strong></div>
+            <div class="sales-summary-box"><span>Utilidad neta</span><strong id="utilidadNetaText">S/ 0.00</strong></div>
+          </div>
+        </article>
+
+        <article class="card full-card">
+          <div class="table-toolbar" style="display:flex;gap:12px;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;">
+            <div>
+              <h2 style="margin-bottom:4px;">Detalle de márgenes</h2>
+              <p style="color:var(--muted);">Ventas, costo de productos y gastos del período.</p>
+            </div>
+            <button type="button" class="secondary-btn" id="exportBtn">Exportar resumen</button>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Concepto</th>
+                  <th>Detalle</th>
+                  <th>Monto</th>
+                </tr>
+              </thead>
+              <tbody id="body">
+                <tr><td colspan="3" class="empty-state">Cargando márgenes...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+      </section>
+    </div>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="./js/supabase.js"></script>
+  <script>
+    const s = window.supabaseClient;
+    if (!s) throw new Error('No se encontró window.supabaseClient. Verifica js/supabase.js');
+
+    const q = (id) => document.getElementById(id);
+    const logoutBtn = q('logoutBtn');
+    const periodoInput = q('periodoInput');
+    const desdeInput = q('desdeInput');
+    const hastaInput = q('hastaInput');
+    const hoyBtn = q('hoyBtn');
+    const semanaBtn = q('semanaBtn');
+    const mesBtn = q('mesBtn');
+    const cargarBtn = q('cargarBtn');
+    const exportBtn = q('exportBtn');
+    const ventasTotalText = q('ventasTotalText');
+    const costoProductosText = q('costoProductosText');
+    const gastosTotalText = q('gastosTotalText');
+    const utilidadNetaText = q('utilidadNetaText');
+    const body = q('body');
+
+    let ventas = [];
+    let gastos = [];
+    let currentRange = null;
+
+    const esc = (v) => String(v ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
+    const money = (v) => `S/ ${Number(v || 0).toFixed(2)}`;
+    const dateInput = (d = new Date()) => { const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`; };
+
+    async function protect() {
+      const { data, error } = await s.auth.getUser();
+      if (error || !data?.user) window.location.href = './login.html';
+    }
+
+    function boundsDay(d = new Date()) { const s0 = new Date(d); s0.setHours(0,0,0,0); const e0 = new Date(d); e0.setHours(23,59,59,999); return { start: s0, end: e0 }; }
+    function boundsWeek(d = new Date()) { const x = new Date(d); x.setHours(0,0,0,0); const day = x.getDay() || 7; x.setDate(x.getDate() - day + 1); const y = new Date(x); y.setDate(x.getDate() + 6); y.setHours(23,59,59,999); return { start: x, end: y }; }
+    function boundsMonth(d = new Date()) { return { start: new Date(d.getFullYear(), d.getMonth(), 1, 0,0,0,0), end: new Date(d.getFullYear(), d.getMonth()+1, 0, 23,59,59,999) }; }
+    function setRange(start, end) { desdeInput.value = dateInput(start); hastaInput.value = dateInput(end); currentRange = { start, end }; }
+    function getRange() { if (!desdeInput.value || !hastaInput.value) return null; const s0 = new Date(`${desdeInput.value}T00:00:00`); const e0 = new Date(`${hastaInput.value}T23:59:59.999`); return Number.isNaN(s0.getTime()) || Number.isNaN(e0.getTime()) ? null : { start: s0, end: e0 }; }
+
+    function applyPreset() { const now = new Date(); if (periodoInput.value === 'dia') { const b = boundsDay(now); setRange(b.start, b.end); } if (periodoInput.value === 'semana') { const b = boundsWeek(now); setRange(b.start, b.end); } if (periodoInput.value === 'mes') { const b = boundsMonth(now); setRange(b.start, b.end); } }
+
+    function totalVentas() { return ventas.reduce((a, v) => a + Number(v.total_pedido || 0), 0); }
+    function totalGastos() { return gastos.reduce((a, g) => a + Number(g.costo || 0), 0); }
+    function totalCostoProductos() { return ventas.reduce((a, v) => a + (Array.isArray(v.venta_detalles) ? v.venta_detalles.reduce((x, d) => x + Number(d.costo_unitario_snapshot || 0) * Number(d.cantidad || 0), 0) : 0), 0); }
+    function utilidadNeta() { return totalVentas() - totalCostoProductos() - totalGastos(); }
+
+    function render() {
+      const tv = totalVentas();
+      const tc = totalCostoProductos();
+      const tg = totalGastos();
+      const un = utilidadNeta();
+      ventasTotalText.textContent = money(tv);
+      costoProductosText.textContent = money(tc);
+      gastosTotalText.textContent = money(tg);
+      utilidadNetaText.textContent = money(un);
+
+      const rows = [
+        { concepto: 'Ventas', detalle: `${ventas.length} registro(s)`, monto: tv },
+        { concepto: 'Costo productos', detalle: `${ventas.length} venta(s)`, monto: tc },
+        { concepto: 'Gastos', detalle: `${gastos.length} registro(s)`, monto: tg },
+        { concepto: 'Utilidad neta', detalle: 'Ventas - costo - gastos', monto: un }
+      ];
+
+      body.innerHTML = rows.map((r) => `
+        <tr>
+          <td><strong>${esc(r.concepto)}</strong></td>
+          <td>${esc(r.detalle)}</td>
+          <td>${money(r.monto)}</td>
+        </tr>
+      `).join('');
+    }
+
+    async function load() {
+      if (!currentRange) return;
+      body.innerHTML = '<tr><td colspan="3" class="empty-state">Cargando márgenes...</td></tr>';
+      const [ventasRes, gastosRes] = await Promise.all([
+        s.from('pedidos').select('id,total_pedido,fecha_pedido,venta_detalles(cantidad,costo_unitario_snapshot)').gte('fecha_pedido', currentRange.start.toISOString()).lte('fecha_pedido', currentRange.end.toISOString()).is('deleted_at', null),
+        s.from('gastos').select('id,costo,fecha_gasto').gte('fecha_gasto', currentRange.start.toISOString().slice(0,10)).lte('fecha_gasto', currentRange.end.toISOString().slice(0,10))
+      ]);
+
+      if (ventasRes.error) {
+        body.innerHTML = `<tr><td colspan="3" class="empty-state">Error en ventas: ${esc(ventasRes.error.message)}</td></tr>`;
+        return;
+      }
+      if (gastosRes.error) {
+        body.innerHTML = `<tr><td colspan="3" class="empty-state">Error en gastos: ${esc(gastosRes.error.message)}</td></tr>`;
+        return;
+      }
+
+      ventas = ventasRes.data || [];
+      gastos = gastosRes.data || [];
+      render();
+    }
+
+    function exportSummary() {
+      const lines = [
+        ['Concepto', 'Detalle', 'Monto'],
+        ['Ventas', `${ventas.length} registro(s)`, totalVentas().toFixed(2)],
+        ['Costo productos', `${ventas.length} venta(s)`, totalCostoProductos().toFixed(2)],
+        ['Gastos', `${gastos.length} registro(s)`, totalGastos().toFixed(2)],
+        ['Utilidad neta', 'Ventas - costo - gastos', utilidadNeta().toFixed(2)]
+      ];
+      const csv = 'sep=;\n' + lines.map((row) => row.map((v) => `"${String(v).replaceAll('"', '""')}"`).join(';')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `margenes_${desdeInput.value}_a_${hastaInput.value}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    hoyBtn.addEventListener('click', async () => { const b = boundsDay(); setRange(b.start, b.end); await load(); });
+    semanaBtn.addEventListener('click', async () => { const b = boundsWeek(); setRange(b.start, b.end); await load(); });
+    mesBtn.addEventListener('click', async () => { const b = boundsMonth(); setRange(b.start, b.end); await load(); });
+    cargarBtn.addEventListener('click', async () => { const r = getRange(); if (!r) return alert('Selecciona un rango válido.'); if (r.start > r.end) return alert('La fecha Desde no puede ser mayor que Hasta.'); currentRange = r; await load(); });
+    periodoInput.addEventListener('change', () => { applyPreset(); load(); });
+    exportBtn.addEventListener('click', exportSummary);
+    logoutBtn.addEventListener('click', async () => { await s.auth.signOut(); window.location.href = './login.html'; });
+
+    (async () => {
+      await protect();
+      periodoInput.value = 'dia';
+      applyPreset();
+      await load();
+    })();
+  </script>
+</body>
+</html>

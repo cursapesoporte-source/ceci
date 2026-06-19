@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ventas | CECI</title>
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <div class="brand-grain-bg" aria-hidden="true">
+    <div class="brand-grain-layer brand-grain-layer-one"></div>
+    <div class="brand-grain-layer brand-grain-layer-two"></div>
+    <div class="brand-grain-layer brand-grain-layer-three"></div>
+  </div>
+
+  <main class="clientes-page">
+    <div class="clientes-shell">
+      <header class="topbar">
+        <div class="brand-block">
+          <h1>Registrar venta</h1>
+          <p>Selecciona productos desde stock, cliente y trabajador.</p>
+        </div>
+        <div class="topbar-actions">
+          <a href="./dashboard.html" class="dashboard-icon-btn" aria-label="Volver al dashboard">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>
+          </a>
+          <button id="logoutBtn" class="danger-btn" type="button">Cerrar sesión</button>
+        </div>
+      </header>
+
+      <section class="split-layout split-layout--balanced">
+        <article class="card form-card split-panel split-panel--left">
+          <div class="section-title">
+            <h2>Nueva venta</h2>
+            <p>Los datos se guardan en pedidos y el detalle en venta_detalles.</p>
+          </div>
+
+          <form id="ventaForm">
+            <label>Fecha de la venta<input type="datetime-local" id="fechaVenta" required /></label>
+            <label>Cliente<select id="clienteSelect"><option value="">Sin cliente</option></select></label>
+            <label>Trabajador / vendedor<select id="trabajadorSelect" required><option value="">Selecciona un trabajador</option></select></label>
+            <label>Método de pago<input type="text" id="metodoPagoInput" required placeholder="PagoMovil, Transferencia, Binance, Efectivo..." /></label>
+            <label>Boleta / ticket<input type="text" id="boletaNumeroInput" placeholder="Opcional" /></label>
+            <label>Notas<textarea id="notasInput" placeholder="Observación opcional"></textarea></label>
+            <div class="section-title" style="margin-top:6px;"><h2 style="margin-bottom:6px;">Productos</h2><p>Selecciona desde stock y coloca cantidades.</p></div>
+            <div id="itemsList" class="ingredients-list"></div>
+            <button type="button" class="secondary-btn" id="addItemBtn">Añadir producto</button>
+            <div class="visit-total-box"><span>Total de la venta</span><strong id="totalText">S/ 0.00</strong></div>
+            <div class="form-actions"><button type="submit" class="primary-btn" id="saveVentaBtn">Registrar venta</button><button type="button" class="secondary-btn" id="resetBtn">Limpiar</button></div>
+            <p id="msg" class="form-message"></p>
+          </form>
+        </article>
+
+        <article class="card split-panel split-panel--right">
+          <div class="table-toolbar"><div><h2 style="margin-bottom:4px;">Historial de ventas</h2><p style="color:var(--muted);">Desde aquí puedes abrir la boleta en ventas-dia.html.</p></div></div>
+          <div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Trabajador</th><th>Método</th><th>Cliente</th><th>Total</th><th></th></tr></thead><tbody id="historialBody"><tr><td colspan="6" class="empty-state">Cargando ventas...</td></tr></tbody></table></div>
+        </article>
+      </section>
+    </div>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="./js/supabase.js"></script>
+  <script src="./js/currency.js"></script>
+  <script>
+    const s = window.supabaseClient;
+    if (!s) throw new Error('No se encontró window.supabaseClient. Verifica js/supabase.js');
+    const q = (id) => document.getElementById(id);
+    const logoutBtn = q('logoutBtn'), form = q('ventaForm'), fechaVenta = q('fechaVenta'), clienteSelect = q('clienteSelect'), trabajadorSelect = q('trabajadorSelect'), metodoPagoInput = q('metodoPagoInput'), boletaNumeroInput = q('boletaNumeroInput'), notasInput = q('notasInput'), itemsList = q('itemsList'), addItemBtn = q('addItemBtn'), totalText = q('totalText'), saveVentaBtn = q('saveVentaBtn'), resetBtn = q('resetBtn'), msg = q('msg'), historialBody = q('historialBody');
+    let productos = [], clientes = [], trabajadores = [], items = [];
+    const esc = (v) => String(v ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
+    const formatMoney = (v) => money(v);
+    const dtLocal = () => { const d = new Date(); const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
+    function setMsg(t, c = '#7e7066') { msg.textContent = t; msg.style.color = c; }
+    async function protect() { const { data, error } = await s.auth.getUser(); if (error || !data?.user) window.location.href = './login.html'; }
+    function isUniqueProduct(p) { const tipo = String(p?.tipo_producto || '').toLowerCase(); return (tipo === 'mueble' || tipo === 'servicio') && Number(p?.cantidad || 0) <= 0; }
+    function getProductoById(id) { return productos.find((p) => p.id === id) || null; }
+    function getProductoPrecio(p) { return Number(p?.precio_venta || 0); }
+    function getProductoStock(p) { return Number(p?.cantidad || 0); }
+    function getProductoDisplayName(p) { if (!p) return 'Producto'; const parts = [p.nombre || 'Producto']; if (p.color) parts.push(p.color); if (p.modelo) parts.push(p.modelo); return parts.join(' · '); }
+    function getStockDisponible(prod, omitRowId = null) { if (!prod) return 0; if (isUniqueProduct(prod)) return 1; const base = Number(prod.cantidad || 0); const reserved = items.reduce((acc, item) => { if (item.id === omitRowId) return acc; if (item.producto_id !== prod.id) return acc; return acc + Number(item.cantidad || 0); }, 0); return Math.max(0, base - reserved); }
+    function calcTotal() { return items.reduce((a, i) => { const p = getProductoById(i.producto_id); return a + (getProductoPrecio(p) * Number(i.cantidad || 0)); }, 0); }
+    function refreshTotal() { totalText.textContent = formatMoney(calcTotal()); }
+    function renderItems() { if (!items.length) { itemsList.innerHTML = '<div class="empty-state">Agrega productos para crear la venta.</div>'; refreshTotal(); return; } const selectedIds = new Set(items.filter((it) => it.producto_id).map((it) => it.producto_id)); itemsList.innerHTML = items.map((i) => { const prod = getProductoById(i.producto_id); const precio = getProductoPrecio(prod); const unique = prod ? isUniqueProduct(prod) : false; const cantidad = Math.max(1, Math.trunc(Number(i.cantidad || 1))); const stockDisponible = getStockDisponible(prod, i.id); const maxQty = unique ? 1 : Math.max(1, stockDisponible); const subtotal = precio * cantidad; return `<div class="pedido-row pedido-row-premium" data-id="${i.id}"><div class="visit-row-main"><label>Producto<select data-role="prod"><option value="">Selecciona</option>${productos.map((p) => { const isCurrent = p.id === i.producto_id; const alreadyChosen = selectedIds.has(p.id); const available = p.es_activo === true && (isUniqueProduct(p) || Number(p.cantidad || 0) > 0); const disabled = !isCurrent && (!available || alreadyChosen); const tag = isUniqueProduct(p) ? 'Único' : `Stock ${Number(p.cantidad || 0)}`; return `<option value="${p.id}" ${isCurrent ? 'selected' : ''} ${disabled ? 'disabled' : ''}>${esc(getProductoDisplayName(p))} · ${esc(p.tipo_producto || '')} · ${esc(tag)} · ${formatMoney(p.precio_venta)}</option>`; }).join('')}</select></label><p class="helper-text" style="margin-top:4px;">${prod ? esc(unique ? 'Producto único disponible para venta' : `Stock disponible: ${stockDisponible}`) : '&nbsp;'}</p></div><div class="pedido-side-stack"><div class="pedido-side-top"><div class="visit-row-subtotal">${money(subtotal)}</div><button type="button" class="delete-btn-icon" data-role="remove" aria-label="Eliminar">×</button></div><div class="pedido-side-actions"><div class="qty-stepper"><button type="button" class="qty-btn" data-role="minus">−</button><input type="number" min="1" step="1" max="${maxQty}" value="${cantidad}" data-role="qty" ${unique ? 'disabled' : ''} /><button type="button" class="qty-btn" data-role="plus">+</button></div></div></div></div>`; }).join('');
+      itemsList.querySelectorAll('[data-role="prod"]').forEach((el) => el.addEventListener('change', () => { const row = el.closest('[data-id]'); const it = items.find((x) => x.id === row.dataset.id); const newId = el.value; if (newId && items.some((x) => x.id !== it.id && x.producto_id === newId)) { setMsg('Ese producto ya fue agregado en otra fila.', '#c14646'); renderItems(); return; } it.producto_id = newId; it.cantidad = 1; setMsg(''); renderItems(); }));
+      itemsList.querySelectorAll('[data-role="qty"]').forEach((el) => el.addEventListener('input', () => { const row = el.closest('[data-id]'); const it = items.find((x) => x.id === row.dataset.id); const prod = getProductoById(it.producto_id); if (prod && isUniqueProduct(prod)) { it.cantidad = 1; el.value = '1'; el.disabled = true; refreshTotal(); return; } let val = Math.max(1, Math.trunc(Number(el.value || 1))); if (prod) { const max = Math.max(1, getStockDisponible(prod, it.id)); val = Math.min(val, max); } it.cantidad = val; el.value = String(val); refreshTotal(); }));
+      itemsList.querySelectorAll('[data-role="minus"]').forEach((el) => el.addEventListener('click', () => { const row = el.closest('[data-id]'); const it = items.find((x) => x.id === row.dataset.id); const prod = getProductoById(it.producto_id); if (prod && isUniqueProduct(prod)) { it.cantidad = 1; renderItems(); return; } let val = Math.max(1, Number(it.cantidad || 1) - 1); if (prod) val = Math.max(1, Math.min(val, Math.max(1, getStockDisponible(prod, it.id)))); it.cantidad = val; renderItems(); }));
+      itemsList.querySelectorAll('[data-role="plus"]').forEach((el) => el.addEventListener('click', () => { const row = el.closest('[data-id]'); const it = items.find((x) => x.id === row.dataset.id); const prod = getProductoById(it.producto_id); if (prod && isUniqueProduct(prod)) { it.cantidad = 1; renderItems(); return; } let val = Number(it.cantidad || 1) + 1; if (prod) val = Math.min(val, Math.max(1, getStockDisponible(prod, it.id))); it.cantidad = val; renderItems(); }));
+      itemsList.querySelectorAll('[data-role="remove"]').forEach((el) => el.addEventListener('click', () => { items = items.filter((x) => x.id !== el.closest('[data-id]').dataset.id); if (!items.length) items = [{ id: crypto.randomUUID(), producto_id: '', cantidad: 1 }]; renderItems(); }));
+      refreshTotal(); }
+    function resetForm() { form.reset(); fechaVenta.value = dtLocal(); items = [{ id: crypto.randomUUID(), producto_id: '', cantidad: 1 }]; metodoPagoInput.value = ''; boletaNumeroInput.value = ''; notasInput.value = ''; clienteSelect.value = ''; trabajadorSelect.value = ''; setMsg(''); renderItems(); }
+    async function loadProductos() { const { data, error } = await s.from('productos').select('id,nombre,descripcion,tipo_producto,precio_venta,cantidad,es_activo,color,modelo,categoria,costo,material,acabado,medidas').eq('es_activo', true).order('nombre'); if (!error) productos = data || []; }
+    async function loadClientes() { const { data, error } = await s.from('clientes').select('id,nombres,apellidos,tipo_cliente').order('nombres', { ascending: true }); if (!error) clientes = data || []; }
+    async function loadTrabajadores() { const { data, error } = await s.from('trabajadores').select('id,nombres,apellidos,activo').eq('activo', true).order('nombres', { ascending: true }); if (!error) trabajadores = data || []; }
+    function fillSelects() { clienteSelect.innerHTML = '<option value="">Sin cliente</option>' + clientes.map((c) => `<option value="${c.id}">${esc(`${c.nombres || ''} ${c.apellidos || ''}`.trim())}</option>`).join(''); trabajadorSelect.innerHTML = '<option value="">Selecciona un trabajador</option>' + trabajadores.map((t) => `<option value="${t.id}">${esc(`${t.nombres || ''} ${t.apellidos || ''}`.trim())}</option>`).join(''); }
+    async function loadVentas() { const { data, error } = await s.from('pedidos').select('id,fecha_pedido,total_pedido,trabajador_id,metodo_pago,boleta_numero,cliente_nombre_snapshot,clientes(nombres,apellidos),trabajadores(nombres,apellidos)').is('deleted_at', null).order('fecha_pedido', { ascending: false }).limit(20); if (error) { historialBody.innerHTML = `<tr><td colspan="6" class="empty-state">Error: ${esc(error.message)}</td></tr>`; return; } const ventas = data || []; historialBody.innerHTML = ventas.length ? ventas.map((v) => { const cliente = (v.clientes ? `${v.clientes.nombres || ''} ${v.clientes.apellidos || ''}`.trim() : v.cliente_nombre_snapshot) || '-'; const trabajador = v.trabajadores ? `${v.trabajadores.nombres || ''} ${v.trabajadores.apellidos || ''}`.trim() : '-'; return `<tr><td>${esc(new Date(v.fecha_pedido).toLocaleString('es-PE', { dateStyle: 'short', timeStyle: 'short' }))}</td><td>${esc(trabajador)}</td><td>${esc(v.metodo_pago || '-')}</td><td>${esc(cliente)}</td><td>${formatMoney(v.total_pedido)}</td><td style="display:flex; gap:8px; flex-wrap:wrap;"><button type="button" class="secondary-btn" data-role="ticket" data-id="${v.id}">Boleta</button><button type="button" class="danger-btn" data-role="delete-venta" data-id="${v.id}">Eliminar</button></td></tr>`; }).join('') : '<tr><td colspan="6" class="empty-state">Aún no hay ventas.</td></tr>'; historialBody.querySelectorAll('[data-role="ticket"]').forEach((b) => b.addEventListener('click', () => { window.location.href = `./ventas-dia.html?pedido_id=${b.dataset.id}`; })); historialBody.querySelectorAll('[data-role="delete-venta"]').forEach((b) => b.addEventListener('click', async () => { const id = b.dataset.id; const confirmar = confirm('¿Eliminar esta venta? Esta acción revertirá el stock y no se puede deshacer.'); if (!confirmar) return; b.disabled = true; const { error } = await s.rpc('anular_venta', { pedido_uuid: id }); if (error) { setMsg('Error al eliminar la venta: ' + error.message, '#c14646'); b.disabled = false; return; } setMsg('Venta eliminada correctamente.', '#2f7d57'); await loadProductos(); await loadVentas(); })); }
+    addItemBtn.addEventListener('click', () => { items.push({ id: crypto.randomUUID(), producto_id: '', cantidad: 1 }); renderItems(); });
+    resetBtn.addEventListener('click', resetForm);
+    logoutBtn.addEventListener('click', async () => { await s.auth.signOut(); window.location.href = './login.html'; });
+    form.addEventListener('submit', async (e) => { e.preventDefault(); if (!items.length) return setMsg('Agrega al menos un producto.', '#c14646'); if (!trabajadorSelect.value) return setMsg('Selecciona un trabajador.', '#c14646'); if (!metodoPagoInput.value.trim()) return setMsg('Escribe el método de pago.', '#c14646'); const valid = items.filter((i) => i.producto_id && Number(i.cantidad || 0) > 0); if (!valid.length) return setMsg('Completa los productos.', '#c14646'); const seen = new Set(); for (const i of valid) { if (seen.has(i.producto_id)) return setMsg('No puedes repetir el mismo producto en dos filas.', '#c14646'); seen.add(i.producto_id); const p = getProductoById(i.producto_id); if (!p) return setMsg('Uno de los productos ya no existe.', '#c14646'); if (!isUniqueProduct(p)) { const stock = getProductoStock(p); if (Number(i.cantidad || 0) > stock) return setMsg(`La cantidad de ${getProductoDisplayName(p)} excede el stock disponible (${stock}).`, '#c14646'); } else { i.cantidad = 1; } }
+      const total = valid.reduce((a, i) => { const p = getProductoById(i.producto_id); return a + getProductoPrecio(p) * Number(i.cantidad || 0); }, 0);
+      saveVentaBtn.disabled = true; const payload = { fecha_pedido: new Date(fechaVenta.value || new Date()).toISOString(), cliente_id: clienteSelect.value || null, trabajador_id: trabajadorSelect.value, metodo_pago: metodoPagoInput.value.trim(), boleta_numero: boletaNumeroInput.value.trim() || null, notas: notasInput.value.trim() || null, total_pedido: total }; const { data: pedidoData, error } = await s.from('pedidos').insert(payload).select('*').single(); if (error) { setMsg('Error al guardar: ' + error.message, '#c14646'); saveVentaBtn.disabled = false; return; } const details = valid.map((i) => { const p = getProductoById(i.producto_id); return { pedido_id: pedidoData.id, producto_id: p.id, tipo_producto_snapshot: p.tipo_producto, nombre_snapshot: p.nombre, categoria_snapshot: p.categoria || null, color_snapshot: p.color || null, modelo_snapshot: p.modelo || null, material_snapshot: p.material || null, acabado_snapshot: p.acabado || null, medidas_snapshot: p.medidas || null, cantidad: Number(i.cantidad), precio_unitario_snapshot: getProductoPrecio(p), costo_unitario_snapshot: p.costo != null ? Number(p.costo) : null, subtotal: getProductoPrecio(p) * Number(i.cantidad), utilidad_subtotal: p.costo != null ? (getProductoPrecio(p) - Number(p.costo || 0)) * Number(i.cantidad) : null }; }); const { error: detErr } = await s.from('venta_detalles').insert(details); if (detErr) { setMsg('Venta guardada pero falló el detalle: ' + detErr.message, '#c14646'); saveVentaBtn.disabled = false; return; } for (const i of valid) { const p = getProductoById(i.producto_id); const unique = isUniqueProduct(p); const nuevaCantidad = unique ? 0 : Math.max(0, Number(p.cantidad || 0) - Number(i.cantidad || 0)); const updateData = { cantidad: nuevaCantidad, deleted_at: (unique || nuevaCantidad <= 0) ? new Date().toISOString() : null, es_activo: unique ? false : (nuevaCantidad > 0) }; await s.from('productos').update(updateData).eq('id', p.id); } setMsg('Venta registrada correctamente.', '#2f7d57'); resetForm(); await loadProductos(); await loadVentas(); saveVentaBtn.disabled = false; });
+    (async () => { await protect(); fechaVenta.value = dtLocal(); items = [{ id: crypto.randomUUID(), producto_id: '', cantidad: 1 }]; await loadProductos(); await loadClientes(); await loadTrabajadores(); fillSelects(); renderItems(); await loadVentas(); })();
+  </script>
+</body>
+</html>

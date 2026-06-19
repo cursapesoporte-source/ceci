@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gastos | CECI</title>
+  <link rel="stylesheet" href="./css/styles.css" />
+  <style>
+    .gastos-page .mini-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;}
+    .gastos-page .conditional-box{border:1px solid var(--border);border-radius:16px;padding:14px;background:rgba(255,255,255,.88);display:flex;flex-direction:column;gap:8px;}
+    .gastos-page .conditional-box.is-hidden{display:none;}
+    .gastos-page .conditional-box .field-title{display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:700;color:var(--green-dark);}
+    .gastos-page .worker-select-wrap{display:flex;flex-direction:column;gap:8px;}
+    .gastos-page .worker-select-wrap select{width:100%;}
+    .gastos-page .sales-summary-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}
+    .gastos-page .sales-summary-box{border:1px solid var(--border);border-radius:16px;padding:14px;background:rgba(255,255,255,.88);display:flex;flex-direction:column;gap:6px;}
+    .gastos-page .sales-summary-box span{color:var(--muted);font-size:.92rem;}
+    .gastos-page .sales-summary-box strong{font-size:1.25rem;color:var(--green-dark);}
+    .gastos-page .wide-card{grid-column:1/-1;}
+    .gastos-page .full-card{grid-column:1/-1;}
+    @media (max-width: 900px){.gastos-page .mini-form-grid,.gastos-page .sales-summary-grid{grid-template-columns:1fr;}}
+  </style>
+</head>
+<body>
+  <div class="brand-grain-bg" aria-hidden="true">
+    <div class="brand-grain-layer brand-grain-layer-one"></div>
+    <div class="brand-grain-layer brand-grain-layer-two"></div>
+    <div class="brand-grain-layer brand-grain-layer-three"></div>
+  </div>
+
+  <main class="clientes-page gastos-page">
+    <div class="clientes-shell">
+      <header class="topbar">
+        <div class="brand-block">
+          <h1>Gastos</h1>
+          <p>Registro de compras y egresos para control de márgenes.</p>
+        </div>
+        <div class="topbar-actions">
+          <a href="./dashboard.html" class="dashboard-icon-btn" aria-label="Volver al dashboard">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>
+          </a>
+          <button id="logoutBtn" class="danger-btn" type="button">Cerrar sesión</button>
+        </div>
+      </header>
+
+      <section class="dashboard-grid">
+        <article class="card kpi-card wide-card">
+          <div class="dashboard-panel-head">
+            <div>
+              <h2>Nuevo gasto</h2>
+              <p>Guarda solo los campos que existen en tu esquema actual.</p>
+            </div>
+          </div>
+
+          <form id="gastoForm" class="mini-form-grid" style="margin-top:18px;">
+            <label>
+              Fecha
+              <input type="date" id="fechaInput" required />
+            </label>
+
+            <label>
+              Tipo de gasto
+              <select id="tipoInput" required>
+                <option value="">Selecciona</option>
+                <option value="producto">Producto</option>
+                <option value="servicio">Servicio</option>
+                <option value="material">Material</option>
+                <option value="adelantos">Adelantos</option>
+              </select>
+            </label>
+
+            <div class="conditional-box is-hidden" id="workerBox" style="grid-column:1/-1;">
+              <div class="field-title">
+                <span>Trabajador del adelanto</span>
+              </div>
+              <div class="worker-select-wrap">
+                <label style="margin:0;">
+                  Selecciona un trabajador
+                  <select id="trabajadorInput" disabled>
+                    <option value="">Selecciona un trabajador</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+
+            <label style="grid-column:1/-1;">
+              Descripción
+              <input type="text" id="descripcionInput" required placeholder="Ej. Compra de tornillos" />
+            </label>
+
+            <label>
+              Cantidad
+              <input type="number" id="cantidadInput" min="0" step="1" placeholder="Opcional si aplica" />
+            </label>
+
+            <label>
+              Costo
+              <input type="number" id="costoInput" min="0" step="0.01" required placeholder="Ej. 150.00" />
+            </label>
+
+            <div class="form-actions" style="grid-column:1/-1;">
+              <button type="submit" class="primary-btn" id="saveBtn">Guardar gasto</button>
+              <button type="button" class="secondary-btn" id="resetBtn">Limpiar</button>
+            </div>
+
+            <p id="msg" class="form-message" style="grid-column:1/-1;"></p>
+          </form>
+        </article>
+
+        <article class="card full-card">
+          <div class="table-toolbar" style="display:flex;gap:12px;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;">
+            <div>
+              <h2 style="margin-bottom:4px;">Historial de gastos</h2>
+              <p style="color:var(--muted);">Filtra por rango para usarlo en márgenes.</p>
+            </div>
+            <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+              <label>Desde<input type="date" id="desdeInput" /></label>
+              <label>Hasta<input type="date" id="hastaInput" /></label>
+              <button type="button" class="primary-btn" id="filtrarBtn">Filtrar</button>
+            </div>
+          </div>
+
+          <div class="sales-summary-grid" style="margin-top:14px;">
+            <div class="sales-summary-box"><span>Total gastos</span><strong id="totalGastosText">$ 0.00</strong></div>
+            <div class="sales-summary-box"><span>Registros</span><strong id="totalRegistrosText">0</strong></div>
+          </div>
+
+          <div class="table-wrap" style="margin-top:16px;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Fecha</th>
+                  <th>Tipo</th>
+                  <th>Descripción</th>
+                  <th>Trabajador</th>
+                  <th>Cantidad</th>
+                  <th>Costo</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="body">
+                <tr><td colspan="7" class="empty-state">Cargando gastos...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+      </section>
+    </div>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="./js/supabase.js"></script>
+  <script src="./js/currency.js"></script>
+  <script>
+    const s = window.supabaseClient;
+    if (!s) throw new Error('No se encontró window.supabaseClient. Verifica js/supabase.js');
+
+    const q = (id) => document.getElementById(id);
+    const logoutBtn = q('logoutBtn');
+    const gastoForm = q('gastoForm');
+    const fechaInput = q('fechaInput');
+    const tipoInput = q('tipoInput');
+    const descripcionInput = q('descripcionInput');
+    const cantidadInput = q('cantidadInput');
+    const costoInput = q('costoInput');
+    const saveBtn = q('saveBtn');
+    const resetBtn = q('resetBtn');
+    const msg = q('msg');
+    const desdeInput = q('desdeInput');
+    const hastaInput = q('hastaInput');
+    const filtrarBtn = q('filtrarBtn');
+    const totalGastosText = q('totalGastosText');
+    const totalRegistrosText = q('totalRegistrosText');
+    const body = q('body');
+    const workerBox = q('workerBox');
+    const trabajadorInput = q('trabajadorInput');
+
+    let rows = [];
+    let trabajadores = [];
+
+    const esc = (v) => String(v ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
+    const formatMoney = (v) => money(v);
+    const dateInput = (d = new Date()) => { const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`; };
+
+    async function protect() {
+      const { data, error } = await s.auth.getUser();
+      if (error || !data?.user) window.location.href = './login.html';
+    }
+
+    function setMsg(t, c = '#7e7066') { msg.textContent = t; msg.style.color = c; }
+    function fmt(v) { return v ? new Date(v).toLocaleDateString('es-PE', { dateStyle: 'medium' }) : '-'; }
+
+    function toggleWorkerBox() {
+      const isAdelantos = tipoInput.value === 'adelantos';
+      workerBox.classList.toggle('is-hidden', !isAdelantos);
+      trabajadorInput.disabled = !isAdelantos;
+      if (!isAdelantos) trabajadorInput.value = '';
+    }
+
+    function trabajadorLabel(id) {
+      const t = trabajadores.find((x) => x.id === id);
+      return t ? `${t.nombres || ''} ${t.apellidos || ''}`.trim() : '';
+    }
+
+    function render() {
+      const from = desdeInput.value ? new Date(`${desdeInput.value}T00:00:00`) : null;
+      const to = hastaInput.value ? new Date(`${hastaInput.value}T23:59:59.999`) : null;
+      const list = rows.filter((r) => {
+        const d = new Date(r.fecha_gasto);
+        if (from && d < from) return false;
+        if (to && d > to) return false;
+        return true;
+      });
+
+      totalGastosText.textContent = formatMoney(list.reduce((a, b) => a + Number(b.costo || 0), 0));
+      totalRegistrosText.textContent = String(list.length);
+
+      if (!list.length) {
+        body.innerHTML = '<tr><td colspan="7" class="empty-state">No hay gastos para el filtro seleccionado.</td></tr>';
+        return;
+      }
+
+      body.innerHTML = list.map((r) => `
+        <tr>
+          <td>${esc(fmt(r.fecha_gasto))}</td>
+          <td>${esc(r.tipo_gasto || '-')}</td>
+          <td>${esc(r.descripcion || '-')}</td>
+          <td>${esc(trabajadorLabel(r.trabajador_id) || '-')}</td>
+          <td>${r.cantidad != null ? esc(r.cantidad) : '-'}</td>
+          <td>${formatMoney(r.costo)}</td>
+          <td><button type="button" class="delete-btn-icon" data-role="delete" data-id="${r.id}" aria-label="Eliminar gasto">×</button></td>
+        </tr>
+      `).join('');
+
+      body.querySelectorAll('[data-role="delete"]').forEach((btn) => btn.addEventListener('click', () => deleteRow(btn.dataset.id)));
+    }
+
+    async function loadTrabajadores() {
+      const { data, error } = await s.from('trabajadores').select('id,nombres,apellidos,activo').eq('activo', true).order('nombres', { ascending: true });
+      if (!error) trabajadores = data || [];
+      trabajadorInput.innerHTML = '<option value="">Selecciona un trabajador</option>' + trabajadores.map((t) => `<option value="${t.id}">${esc(`${t.nombres || ''} ${t.apellidos || ''}`.trim())}</option>`).join('');
+    }
+
+    async function load() {
+      body.innerHTML = '<tr><td colspan="7" class="empty-state">Cargando gastos...</td></tr>';
+      const { data, error } = await s.from('gastos').select('id,fecha_gasto,tipo_gasto,cantidad,descripcion,costo,trabajador_id').order('fecha_gasto', { ascending: false });
+      if (error) {
+        body.innerHTML = `<tr><td colspan="7" class="empty-state">Error: ${esc(error.message)}</td></tr>`;
+        return;
+      }
+      rows = data || [];
+      render();
+    }
+
+    async function deleteRow(id) {
+      if (!confirm('¿Eliminar este gasto?')) return;
+      const { error } = await s.from('gastos').delete().eq('id', id);
+      if (error) { alert('Error: ' + error.message); return; }
+      await load();
+    }
+
+    gastoForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const isAdelantos = tipoInput.value === 'adelantos';
+      const payload = {
+        fecha_gasto: fechaInput.value,
+        tipo_gasto: tipoInput.value,
+        descripcion: descripcionInput.value.trim(),
+        cantidad: cantidadInput.value === '' ? null : Number(cantidadInput.value),
+        costo: Number(costoInput.value || 0),
+        trabajador_id: isAdelantos ? trabajadorInput.value || null : null
+      };
+
+      if (!payload.fecha_gasto || !payload.tipo_gasto || !payload.descripcion || !payload.costo) {
+        setMsg('Completa los campos obligatorios.', '#c14646');
+        return;
+      }
+      if (isAdelantos && !payload.trabajador_id) {
+        setMsg('Selecciona el trabajador del adelanto.', '#c14646');
+        return;
+      }
+
+      saveBtn.disabled = true;
+      const { error } = await s.from('gastos').insert(payload);
+      if (error) {
+        setMsg('Error al guardar: ' + error.message, '#c14646');
+        saveBtn.disabled = false;
+        return;
+      }
+
+      setMsg('Gasto guardado correctamente.', '#2f7d57');
+      gastoForm.reset();
+      fechaInput.value = dateInput(new Date());
+      toggleWorkerBox();
+      await load();
+      saveBtn.disabled = false;
+    });
+
+    resetBtn.addEventListener('click', () => {
+      gastoForm.reset();
+      fechaInput.value = dateInput(new Date());
+      toggleWorkerBox();
+      setMsg('');
+    });
+
+    filtrarBtn.addEventListener('click', render);
+    tipoInput.addEventListener('change', toggleWorkerBox);
+    logoutBtn.addEventListener('click', async () => { await s.auth.signOut(); window.location.href = './login.html'; });
+
+    (async () => {
+      await protect();
+      await loadTrabajadores();
+      fechaInput.value = dateInput(new Date());
+      toggleWorkerBox();
+      await load();
+    })();
+  </script>
+</body>
+</html>

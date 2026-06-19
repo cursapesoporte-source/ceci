@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Trabajadores | YORKY CRM</title>
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <div class="brand-grain-bg" aria-hidden="true">
+    <div class="brand-grain-layer brand-grain-layer-one"></div>
+    <div class="brand-grain-layer brand-grain-layer-two"></div>
+    <div class="brand-grain-layer brand-grain-layer-three"></div>
+  </div>
+
+  <main class="clientes-page page-enter">
+    <div class="clientes-shell">
+      <header class="topbar page-enter-frag page-enter-frag-1">
+        <div class="brand-block">
+          <h1>Trabajadores</h1>
+          <p>Registra, busca y revisa el historial de trabajadores de YORKY.</p>
+        </div>
+
+        <div class="topbar-actions">
+          <a href="./clientes.html" class="primary-btn" style="text-decoration:none;">Clientes</a>
+          <a href="./dashboard.html" class="dashboard-icon-btn" title="Volver al dashboard" aria-label="Volver al dashboard" data-nav-link="./dashboard.html">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="2" y="3" width="20" height="14" rx="2"></rect>
+              <line x1="8" y1="21" x2="16" y2="21"></line>
+              <line x1="12" y1="17" x2="12" y2="21"></line>
+            </svg>
+          </a>
+          <button id="logoutBtn" class="danger-btn" type="button">Cerrar sesión</button>
+        </div>
+      </header>
+
+      <section class="clientes-layout page-enter-frag page-enter-frag-2">
+        <article class="card form-card reveal-on-scroll reveal-delay-1">
+          <div class="section-title">
+            <h2 id="trabajadorFormTitle">Nuevo trabajador</h2>
+            <p id="trabajadorFormSubtitle">Completa los datos básicos para registrarlo en la base privada.</p>
+          </div>
+
+          <form id="trabajadorForm">
+            <label>
+              Nombres
+              <input type="text" id="nombres" required placeholder="Nombres del trabajador" />
+            </label>
+
+            <label>
+              Apellidos
+              <input type="text" id="apellidos" placeholder="Apellidos del trabajador" />
+            </label>
+
+            <label>
+              Teléfono
+              <input type="text" id="telefono" placeholder="Número de contacto" />
+            </label>
+
+            <label>
+              Correo electrónico
+              <input type="email" id="correo" placeholder="Opcional, ej. trabajador@email.com" />
+            </label>
+
+            <label>
+              Notas
+              <textarea id="notas" placeholder="Dato útil del trabajador, especialidad o referencia interna"></textarea>
+            </label>
+
+            <div class="form-actions">
+              <button type="submit" class="primary-btn" id="trabajadorSubmitBtn">Guardar trabajador</button>
+              <button type="reset" class="secondary-btn" id="resetTrabajadorForm">Limpiar</button>
+            </div>
+
+            <p id="trabajadorFormMessage" class="form-message"></p>
+          </form>
+        </article>
+
+        <article class="card reveal-on-scroll reveal-delay-2">
+          <div class="table-toolbar" style="align-items:flex-end; gap:14px; flex-wrap:wrap;">
+            <div>
+              <h2 style="margin-bottom:4px;">Base de trabajadores</h2>
+              <p style="color:var(--muted);">Busca por nombre, apellido, teléfono o notas.</p>
+            </div>
+
+            <div style="display:flex; gap:10px; flex-wrap:wrap; width:100%; justify-content:flex-end;">
+              <input type="text" id="searchTrabajadorInput" class="search-input" placeholder="Buscar trabajador..." style="max-width:320px;" />
+            </div>
+          </div>
+
+          <div class="clientes-list-shell">
+            <div id="trabajadoresCardsList" class="clientes-cards-list">
+              <div class="empty-state">Cargando trabajadores...</div>
+            </div>
+          </div>
+        </article>
+      </section>
+    </div>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="./js/supabase.js"></script>
+  <script src="./js/currency.js"></script>
+
+  <script>
+    const supabaseClient = window.supabaseClient;
+
+    if (!supabaseClient) {
+      throw new Error('No se encontró window.supabaseClient. Verifica js/supabase.js');
+    }
+
+    const trabajadorForm = document.getElementById('trabajadorForm');
+    const trabajadorFormMessage = document.getElementById('trabajadorFormMessage');
+    const trabajadorFormTitle = document.getElementById('trabajadorFormTitle');
+    const trabajadorFormSubtitle = document.getElementById('trabajadorFormSubtitle');
+    const trabajadorSubmitBtn = document.getElementById('trabajadorSubmitBtn');
+
+    const trabajadoresCardsList = document.getElementById('trabajadoresCardsList');
+    const searchTrabajadorInput = document.getElementById('searchTrabajadorInput');
+    const resetTrabajadorForm = document.getElementById('resetTrabajadorForm');
+    const logoutBtn = document.getElementById('logoutBtn');
+
+    let trabajadores = [];
+    let expandedTrabajadorId = null;
+    let trabajadorStatsCache = new Map();
+    let trabajadorEditandoId = null;
+
+    function goToPage(url) {
+      if (!url) return;
+      if (document.startViewTransition) {
+        document.startViewTransition(() => {
+          window.location.href = url;
+        });
+      } else {
+        window.location.href = url;
+      }
+    }
+
+    function setupRevealOnScroll() {
+      const items = document.querySelectorAll('.reveal-on-scroll');
+      if (!items.length) return;
+
+      const observer = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return;
+          entry.target.classList.add('is-visible');
+          observer.unobserve(entry.target);
+        });
+      }, {
+        threshold: 0.12,
+        rootMargin: '0px 0px -40px 0px'
+      });
+
+      items.forEach((item) => observer.observe(item));
+    }
+
+    async function protectPage() {
+      const { data, error } = await supabaseClient.auth.getUser();
+      if (error || !data?.user) {
+        goToPage('./login.html');
+      }
+    }
+
+    function formatDate(value) {
+      if (!value) return '-';
+      return new Date(value).toLocaleDateString('es-PE', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric'
+      });
+    }
+
+    function formatDateTime(value) {
+      if (!value) return '-';
+      return new Date(value).toLocaleString('es-PE', {
+        dateStyle: 'medium',
+        timeStyle: 'short'
+      });
+    }
+
+    function formatMoney(value) {
+      return money(value);
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#39;');
+    }
+
+    function getNombreTrabajador(trabajador) {
+      const nombres = (trabajador.nombres || '').trim();
+      const apellidos = (trabajador.apellidos || '').trim();
+      return `${nombres} ${apellidos}`.trim() || 'Trabajador sin nombre';
+    }
+
+    function getInitials(nombres, apellidos) {
+      const n = (nombres || '').trim().charAt(0);
+      const a = (apellidos || '').trim().charAt(0);
+      if (n || a) return `${n}${a}`.toUpperCase();
+      return 'TR';
+    }
+
+    function setFormMessage(text, color = '#7e7066') {
+      trabajadorFormMessage.textContent = text;
+      trabajadorFormMessage.style.color = color;
+    }
+
+    function parseNumber(value) {
+      const n = Number(value);
+      return Number.isFinite(n) ? n : 0;
+    }
+
+    async function fetchTrabajadorStats(trabajadorId) {
+      if (trabajadorStatsCache.has(trabajadorId)) {
+        return trabajadorStatsCache.get(trabajadorId);
+      }
+
+      const { data, error } = await supabaseClient
+        .from('productos')
+        .select(`
+          id,
+          nombre,
+          modelo,
+          color,
+          tipo_producto,
+          cantidad,
+          costo,
+          precio_venta,
+          fecha_registro,
+          trabajador_id,
+          comision,
+          es_activo
+        `)
+        .eq('trabajador_id', trabajadorId)
+        .eq('es_activo', true)
+        .order('fecha_registro', { ascending: false });
+
+      if (error) {
+        const fallback = {
+          error: error.message,
+          totalHechos: 0,
+          totalDinero: 0,
+          ultimoMovimiento: null,
+          registros: [],
+          favoritos: []
+        };
+        trabajadorStatsCache.set(trabajadorId, fallback);
+        return fallback;
+      }
+
+      const productos = Array.isArray(data) ? data : [];
+      const totalHechos = productos.reduce((acc, p) => acc + Math.max(0, parseNumber(p.cantidad)), 0);
+      const totalDinero = productos.reduce((acc, p) => acc + (Math.max(0, parseNumber(p.cantidad)) * parseNumber(p.comision)), 0);
+      const ultimoMovimiento = productos[0] || null;
+
+      const counter = new Map();
+      productos.forEach((p) => {
+        const nombre = p?.modelo ? `${p.nombre || 'Producto'} · ${p.modelo}` : (p?.color ? `${p.nombre || 'Producto'} · ${p.color}` : (p?.nombre || 'Producto'));
+        counter.set(nombre, (counter.get(nombre) || 0) + Math.max(0, parseNumber(p.cantidad)));
+      });
+
+      const favoritos = [...counter.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 4)
+        .map(([nombre, cantidad]) => ({ nombre, cantidad }));
+
+      const result = {
+        error: null,
+        totalHechos,
+        totalDinero,
+        ultimoMovimiento,
+        registros: productos.slice(0, 5),
+        favoritos
+      };
+
+      trabajadorStatsCache.set(trabajadorId, result);
+      return result;
+    }
+
+    function renderTrabajadorStats(trabajador, stats) {
+      if (!stats) {
+        return `
+          <div class="cliente-detail-loading">
+            Cargando ficha del trabajador...
+          </div>
+        `;
+      }
+
+      if (stats.error) {
+        return `
+          <div class="cliente-detail-loading">
+            Error al cargar la ficha: ${escapeHtml(stats.error)}
+          </div>
+        `;
+      }
+
+      const totalHechos = Number(stats.totalHechos || 0);
+      const totalDinero = Number(stats.totalDinero || 0);
+
+      const favoritosHtml = stats.favoritos.length
+        ? stats.favoritos.map((item) => `
+            <span class="recipe-chip">${escapeHtml(item.nombre)} x${item.cantidad}</span>
+          `).join('')
+        : '<span class="cliente-empty-inline">Aún no hay registros asociados.</span>';
+
+      const registrosHtml = stats.registros.length
+        ? stats.registros.map((item) => {
+            const nombre = item?.modelo ? `${item.nombre || 'Producto'} · ${item.modelo}` : (item?.color ? `${item.nombre || 'Producto'} · ${item.color}` : (item?.nombre || 'Producto'));
+            const cantidad = Math.max(0, parseNumber(item.cantidad));
+            const comisionUnit = parseNumber(item.comision);
+            const totalMovimiento = cantidad * comisionUnit;
+
+            return `
+              <article class="cliente-mini-history-card">
+                <div class="cliente-mini-history-top">
+                  <div>
+                    <strong>${formatDateTime(item.fecha_registro)}</strong>
+                    <p>${escapeHtml(item.tipo_producto || 'Producto')} · ${escapeHtml(nombre)}</p>
+                  </div>
+                  <span class="price-tag">${formatMoney(totalMovimiento)}</span>
+                </div>
+                <div class="history-recipes">
+                  <span class="recipe-chip">Cantidad x${cantidad}</span>
+                  <span class="recipe-chip">Comisión ${formatMoney(comisionUnit)}</span>
+                  <span class="recipe-chip">Subtotal ${formatMoney(totalMovimiento)}</span>
+                </div>
+              </article>
+            `;
+          }).join('')
+        : '<div class="cliente-detail-loading">Este trabajador aún no tiene movimientos registrados.</div>';
+
+      const ultimoMovimiento = stats.ultimoMovimiento;
+      const ultimoTexto = ultimoMovimiento
+        ? `${formatDate(ultimoMovimiento.fecha_registro)} · ${escapeHtml(ultimoMovimiento.nombre || 'Producto')}`
+        : '-';
+
+      return `
+        <div class="cliente-detail-grid">
+          <div class="cliente-stat-box">
+            <span>Total de muebles creados</span>
+            <strong>${totalHechos}</strong>
+          </div>
+
+          <div class="cliente-stat-box">
+            <span>Total dinero generado</span>
+            <strong>${formatMoney(totalDinero)}</strong>
+          </div>
+
+          <div class="cliente-stat-box">
+            <span>Último movimiento</span>
+            <strong>${ultimoTexto}</strong>
+          </div>
+        </div>
+
+        <div class="cliente-detail-sections">
+          <section class="cliente-detail-block">
+            <h4>Registros más frecuentes</h4>
+            <div class="history-recipes">
+              ${favoritosHtml}
+            </div>
+          </section>
+
+          <section class="cliente-detail-block">
+            <h4>Últimos movimientos</h4>
+            <div class="cliente-mini-history-list">
+              ${registrosHtml}
+            </div>
+          </section>
+        </div>
+      `;
+    }
+
+    async function expandTrabajador(trabajador) {
+      const detailEl = document.querySelector(`[data-detail-id="${trabajador.id}"]`);
+      if (!detailEl) return;
+      detailEl.innerHTML = `<div class="cliente-detail-loading">Cargando ficha del trabajador...</div>`;
+      const stats = await fetchTrabajadorStats(trabajador.id);
+      detailEl.innerHTML = renderTrabajadorStats(trabajador, stats);
+    }
+
+    function getFilteredTrabajadores() {
+      const term = searchTrabajadorInput.value.trim().toLowerCase();
+      return trabajadores.filter((t) => {
+        const txt = [t.nombres, t.apellidos, t.telefono, t.correo, t.notas].filter(Boolean).join(' ').toLowerCase();
+        return !term || txt.includes(term);
+      });
+    }
+
+    function renderTrabajadores(list) {
+      if (!list.length) {
+        trabajadoresCardsList.innerHTML = '<div class="empty-state">No hay trabajadores registrados con ese criterio.</div>';
+        return;
+      }
+
+      trabajadoresCardsList.innerHTML = list.map((trabajador) => {
+        const isExpanded = expandedTrabajadorId === trabajador.id;
+        const fullName = getNombreTrabajador(trabajador);
+
+        return `
+          <article class="cliente-card-item reveal-on-scroll">
+            <div class="cliente-card-main">
+              <div class="cliente-card-identity">
+                <div class="cliente-avatar">${escapeHtml(getInitials(trabajador.nombres, trabajador.apellidos))}</div>
+                <div class="cliente-card-text">
+                  <h3>${escapeHtml(fullName)}</h3>
+                  <p>
+                    ${trabajador.telefono ? escapeHtml(trabajador.telefono) : 'Sin teléfono registrado'}
+                    ${trabajador.correo ? `<br><span class="cliente-note-muted">${escapeHtml(trabajador.correo)}</span>` : ''}
+                  </p>
+                </div>
+              </div>
+
+              <div class="cliente-card-meta" style="display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end;">
+                <span class="cliente-date-pill">Alta: ${formatDate(trabajador.created_at)}</span>
+              </div>
+            </div>
+
+            <div class="cliente-card-note">
+              ${trabajador.notas ? `<p>${escapeHtml(trabajador.notas)}</p>` : `<p class="cliente-note-muted">Sin notas internas.</p>`}
+            </div>
+
+            <div class="cliente-card-actions-row">
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button type="button" class="secondary-btn mini-btn" data-role="toggle-trabajador-detail" data-id="${trabajador.id}">${isExpanded ? 'Ocultar ficha' : 'Ver ficha'}</button>
+                <button type="button" class="secondary-btn mini-btn" data-role="edit-trabajador" data-id="${trabajador.id}">Editar</button>
+              </div>
+
+              <button type="button" class="delete-btn-icon" title="Eliminar trabajador" data-role="delete-trabajador" data-id="${trabajador.id}">×</button>
+            </div>
+
+            <div class="cliente-detail-panel ${isExpanded ? 'is-open' : ''}" data-detail-id="${trabajador.id}">
+              ${isExpanded ? renderTrabajadorStats(trabajador, trabajadorStatsCache.get(trabajador.id) || null) : ''}
+            </div>
+          </article>
+        `;
+      }).join('');
+
+      trabajadoresCardsList.querySelectorAll('button[data-role="delete-trabajador"]').forEach((btn) => {
+        btn.addEventListener('click', () => handleDeleteTrabajador(btn));
+      });
+
+      trabajadoresCardsList.querySelectorAll('button[data-role="toggle-trabajador-detail"]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const id = btn.getAttribute('data-id');
+          const wasExpanded = expandedTrabajadorId === id;
+          expandedTrabajadorId = wasExpanded ? null : id;
+          renderTrabajadores(getFilteredTrabajadores());
+          if (!wasExpanded && id) {
+            const trabajador = trabajadores.find((c) => String(c.id) === String(id));
+            if (trabajador) await expandTrabajador(trabajador);
+          }
+        });
+      });
+
+      trabajadoresCardsList.querySelectorAll('button[data-role="edit-trabajador"]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-id');
+          const trabajador = trabajadores.find((c) => String(c.id) === String(id));
+          if (trabajador) cargarTrabajadorEnFormulario(trabajador);
+        });
+      });
+
+      setupRevealOnScroll();
+    }
+
+    async function handleDeleteTrabajador(btn) {
+      const id = btn.getAttribute('data-id');
+      const trabajador = trabajadores.find((c) => String(c.id) === String(id));
+      const nombre = trabajador ? getNombreTrabajador(trabajador) : 'este trabajador';
+
+      const confirmar = confirm(`¿Eliminar a ${nombre}? Esta acción no se puede deshacer.`);
+      if (!confirmar) return;
+
+      btn.disabled = true;
+
+      const { data, error } = await supabaseClient
+        .from('trabajadores')
+        .delete()
+        .eq('id', id)
+        .select();
+
+      if (error) {
+        alert('Error al eliminar trabajador: ' + error.message);
+        btn.disabled = false;
+        return;
+      }
+
+      if (!data || data.length === 0) {
+        alert('No se eliminó ninguna fila en Supabase. Revisa RLS/permisos o si la tabla está correcta.');
+        btn.disabled = false;
+        await loadTrabajadores();
+        return;
+      }
+
+      trabajadorStatsCache.delete(id);
+      trabajadores = trabajadores.filter((c) => String(c.id) !== String(id));
+      if (expandedTrabajadorId === id) expandedTrabajadorId = null;
+      if (trabajadorEditandoId === id) resetModoEdicion();
+      renderTrabajadores(getFilteredTrabajadores());
+    }
+
+    async function loadTrabajadores() {
+      const { data, error } = await supabaseClient
+        .from('trabajadores')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (error) {
+        trabajadoresCardsList.innerHTML = `<div class="empty-state">Error al cargar trabajadores: ${escapeHtml(error.message)}</div>`;
+        return;
+      }
+
+      trabajadores = data || [];
+      renderTrabajadores(getFilteredTrabajadores());
+    }
+
+    function cargarTrabajadorEnFormulario(trabajador) {
+      trabajadorEditandoId = trabajador.id;
+      document.getElementById('nombres').value = trabajador.nombres || '';
+      document.getElementById('apellidos').value = trabajador.apellidos || '';
+      document.getElementById('telefono').value = trabajador.telefono || '';
+      document.getElementById('correo').value = trabajador.correo || '';
+      document.getElementById('notas').value = trabajador.notas || '';
+      trabajadorFormTitle.textContent = 'Editar trabajador';
+      trabajadorFormSubtitle.textContent = 'Modifica los datos del trabajador y guarda los cambios.';
+      trabajadorSubmitBtn.textContent = 'Guardar cambios';
+      trabajadorFormMessage.textContent = '';
+    }
+
+    function resetModoEdicion() {
+      trabajadorEditandoId = null;
+      trabajadorFormTitle.textContent = 'Nuevo trabajador';
+      trabajadorFormSubtitle.textContent = 'Completa los datos básicos para registrarlo en la base privada.';
+      trabajadorSubmitBtn.textContent = 'Guardar trabajador';
+      trabajadorFormMessage.textContent = '';
+    }
+
+    trabajadorForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+
+      const nombres = document.getElementById('nombres').value.trim();
+      const apellidos = document.getElementById('apellidos').value.trim();
+      const telefono = document.getElementById('telefono').value.trim();
+      const correo = document.getElementById('correo').value.trim();
+      const notas = document.getElementById('notas').value.trim();
+
+      if (!nombres) {
+        setFormMessage('Escribe al menos el nombre del trabajador.', '#c14646');
+        return;
+      }
+
+      setFormMessage(trabajadorEditandoId ? 'Guardando cambios...' : 'Guardando trabajador...', '#7e7066');
+
+      const payload = {
+        nombres,
+        apellidos,
+        telefono,
+        correo,
+        notas
+      };
+
+      if (trabajadorEditandoId) {
+        const { error } = await supabaseClient.from('trabajadores').update(payload).eq('id', trabajadorEditandoId);
+        if (error) {
+          setFormMessage(`Error al actualizar: ${error.message}`, '#c14646');
+          return;
+        }
+        trabajadores = trabajadores.map((c) => String(c.id) === String(trabajadorEditandoId) ? { ...c, ...payload } : c);
+        trabajadorStatsCache.delete(trabajadorEditandoId);
+        renderTrabajadores(getFilteredTrabajadores());
+        trabajadorForm.reset();
+        resetModoEdicion();
+        setFormMessage('Trabajador actualizado correctamente.', '#2f7d57');
+      } else {
+        const insertPayload = {
+          ...payload,
+          total_muebles_servicios_hechos: 0,
+          total_dinero_generado: 0,
+          ticket_promedio: 0,
+          ultimo_pedido_fecha: null
+        };
+
+        const { data, error } = await supabaseClient.from('trabajadores').insert([insertPayload]).select();
+        if (error) {
+          setFormMessage(`Error: ${error.message}`, '#c14646');
+          return;
+        }
+        setFormMessage('Trabajador guardado correctamente.', '#2f7d57');
+        trabajadorForm.reset();
+        resetModoEdicion();
+        if (data?.length) {
+          trabajadores.unshift(data[0]);
+          renderTrabajadores(getFilteredTrabajadores());
+        } else {
+          await loadTrabajadores();
+        }
+      }
+    });
+
+    searchTrabajadorInput.addEventListener('input', () => {
+      renderTrabajadores(getFilteredTrabajadores());
+    });
+
+    resetTrabajadorForm.addEventListener('click', () => {
+      setTimeout(() => resetModoEdicion(), 0);
+    });
+
+    logoutBtn.addEventListener('click', async () => {
+      await supabaseClient.auth.signOut();
+      goToPage('./login.html');
+    });
+
+    document.querySelectorAll('[data-nav-link]').forEach((el) => {
+      el.addEventListener('click', (e) => {
+        e.preventDefault();
+        goToPage(el.getAttribute('data-nav-link'));
+      });
+    });
+
+    (async () => {
+      await protectPage();
+      await loadTrabajadores();
+      setupRevealOnScroll();
+    })();
+  </script>
+</body>
+</html>

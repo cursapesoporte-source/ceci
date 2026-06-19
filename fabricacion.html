@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fabricación | CECI</title>
+  <link rel="stylesheet" href="./css/styles.css" />
+  <style>
+    .fabricacion-page .dashboard-grid{grid-template-columns:1fr;}
+    .fabricacion-page .full-card{grid-column:1/-1;}
+    .fabricacion-page .production-top{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;flex-wrap:wrap;}
+    .fabricacion-page .filters-row{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;justify-content:flex-end;}
+    .fabricacion-page .filters-row label{min-width:180px;}
+    .fabricacion-page .summary-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:14px;}
+    .fabricacion-page .summary-box{border:1px solid var(--border);background:var(--green-soft-alt);border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:8px;backdrop-filter:blur(10px);}
+    .fabricacion-page .summary-box span{color:var(--muted);font-size:.95rem;}
+    .fabricacion-page .summary-box strong{font-size:1.45rem;color:var(--green-dark);line-height:1.1;}
+    .fabricacion-page .production-table{min-width:760px;}
+    .fabricacion-page .subtext{display:block;color:var(--muted);font-size:.88rem;font-weight:600;margin-top:4px;line-height:1.35;}
+    .fabricacion-page .mini-pill{display:inline-flex;align-items:center;min-height:28px;padding:4px 10px;border-radius:999px;background:rgba(24,168,82,.1);color:var(--green-dark);font-size:.8rem;font-weight:700;}
+    @media (max-width: 900px){.fabricacion-page .summary-grid{grid-template-columns:1fr;}.fabricacion-page .filters-row{justify-content:stretch;}.fabricacion-page .filters-row label{min-width:0;flex:1 1 100%;}}
+  </style>
+</head>
+<body>
+  <div class="brand-grain-bg" aria-hidden="true"><div class="brand-grain-layer brand-grain-layer-one"></div><div class="brand-grain-layer brand-grain-layer-two"></div><div class="brand-grain-layer brand-grain-layer-three"></div></div>
+  <main class="clientes-page fabricacion-page">
+    <div class="clientes-shell">
+      <header class="topbar">
+        <div class="brand-block"><h1>Fabricación</h1><p>Control semanal de producción y comisiones por trabajador.</p></div>
+        <div class="topbar-actions"><a href="./dashboard.html" class="dashboard-icon-btn" aria-label="Volver al dashboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg></a><button id="logoutBtn" class="danger-btn" type="button">Cerrar sesión</button></div>
+      </header>
+      <section class="dashboard-grid">
+        <article class="card full-card">
+          <div class="production-top"><div><h2 style="margin:0 0 4px;">Producción semanal</h2><p style="margin:0;color:var(--muted);line-height:1.6;">Los datos se guardan por semana y siguen disponibles aunque cambies el filtro a semanas anteriores.</p></div><div class="filters-row"><label>Desde<input type="date" id="filtroDesde" /></label><label>Hasta<input type="date" id="filtroHasta" /></label><button type="button" class="primary-btn" id="filtrarBtn">Filtrar</button></div></div>
+          <div class="summary-grid"><div class="summary-box"><span>Total productos</span><strong id="productosText">0</strong></div><div class="summary-box"><span>Monto a pagar total</span><strong id="saldoNetoText">S/ 0.00</strong></div><div class="summary-box"><span>Adelantos</span><strong id="adelantosText">S/ 0.00</strong></div></div>
+          <div class="table-wrap" style="margin-top:16px;"><table class="production-table"><thead><tr><th>Trabajador</th><th>A pagar</th><th>Productos</th><th>Adelantos</th><th></th></tr></thead><tbody id="body"><tr><td colspan="5" class="empty-state">Cargando fabricación...</td></tr></tbody></table></div>
+        </article>
+      </section>
+    </div>
+  </main>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="./js/supabase.js"></script>
+  <script src="./js/currency.js"></script>
+  <script>
+    const s = window.supabaseClient; if (!s) throw new Error('No se encontró window.supabaseClient. Verifica js/supabase.js');
+    const q = (id) => document.getElementById(id);
+    const logoutBtn = q('logoutBtn'), filtroDesde = q('filtroDesde'), filtroHasta = q('filtroHasta'), filtrarBtn = q('filtrarBtn'), productosText = q('productosText'), saldoNetoText = q('saldoNetoText'), adelantosText = q('adelantosText'), body = q('body');
+    let rows = [], adelantosRows = [], trabajadores = [];
+    const esc = (v) => String(v ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
+    const formatMoney = (v) => money(v);
+    const dateISO = (d = new Date()) => { const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`; };
+    const toDate = (value) => value ? new Date(value) : null;
+    const startOfWeek = (date) => { const d = new Date(date); const day = (d.getDay() + 6) % 7; d.setHours(0,0,0,0); d.setDate(d.getDate() - day); return d; };
+    const endOfWeek = (date) => { const d = startOfWeek(date); d.setDate(d.getDate() + 6); d.setHours(23,59,59,999); return d; };
+    const weekLabel = (value) => { const d = toDate(value); if (!d) return '-'; const ini = startOfWeek(d); const fin = endOfWeek(d); return `${ini.toLocaleDateString('es-PE')} - ${fin.toLocaleDateString('es-PE')}`; };
+    async function protect() { const { data, error } = await s.auth.getUser(); if (error || !data?.user) window.location.href = './login.html'; }
+    function workerName(r) { return r.trabajadores ? `${r.trabajadores.nombres || ''} ${r.trabajadores.apellidos || ''}`.trim() : (r.trabajador_id ? trabajadorLabel(r.trabajador_id) : 'Trabajador'); }
+    function trabajadorLabel(id) { const w = trabajadores.find((x) => x.id === id); return w ? `${w.nombres || ''} ${w.apellidos || ''}`.trim() : 'Trabajador'; }
+    function inRange(r, from, to) { const d = toDate(r.fecha_creacion || r.fecha_semana || r.created_at || r.createdat); if (!d) return false; if (from && d < from) return false; if (to && d > to) return false; return true; }
+    async function loadTrabajadores() { const { data, error } = await s.from('trabajadores').select('id,nombres,apellidos,activo').eq('activo', true).order('nombres', { ascending: true }); if (!error) trabajadores = data || []; }
+    async function loadProduction() { const { data, error } = await s.from('fabricacion').select('id,trabajador_id,fecha_semana,fecha_creacion,pago_semana,total_productos_semana,total_global_semana,deuda_semana,adelantos_semana,notas,trabajadores(nombres,apellidos),fabricacion_detalles(cantidad)').order('fecha_creacion', { ascending: false }); if (error) { body.innerHTML = `<tr><td colspan="5" class="empty-state">Error: ${esc(error.message)}</td></tr>`; return; } rows = data || []; }
+    function normalizeWorkerName(v) { return String(v ?? '').trim().toLowerCase(); }
+    function workerKeys(id) { const w = trabajadores.find((x) => x.id === id); const full = w ? `${w.nombres || ''} ${w.apellidos || ''}`.trim() : ''; return new Set([String(id || ''), normalizeWorkerName(full)]); }
+    async function loadAdelantos() { const [g1, g2] = await Promise.all([s.from('gastos').select('id,fecha_gasto,costo,descripcion,trabajador_id,trabajadores(nombres,apellidos),tipo_gasto').eq('tipo_gasto', 'adelantos'), s.from('pagos_trabajadores').select('id,fecha_pago,monto,notas,trabajador_id,tipo_pago').eq('tipo_pago', 'adelanto')]); const a1 = (g1.data || []).map((x) => ({ ...x, fecha_gasto: x.fecha_gasto, costo: x.costo })); const a2 = (g2.data || []).map((x) => ({ ...x, fecha_gasto: x.fecha_pago, costo: x.monto })); adelantosRows = [...a1, ...a2]; }
+    function buildWeeklyAdelantosMap(from, to) { const map = new Map(); for (const item of adelantosRows) { const d = toDate(item.fecha_gasto); if (!d) continue; if (from && d < from) continue; if (to && d > to) continue; const keyWeek = dateISO(startOfWeek(d)); const wk = item.trabajador_id || ''; const name = normalizeWorkerName(item.trabajadores ? `${item.trabajadores.nombres || ''} ${item.trabajadores.apellidos || ''}`.trim() : ''); const add = Number(item.costo || 0); if (wk) { const key = `${wk}__${keyWeek}`; const current = map.get(key) || { adelantos: 0 }; current.adelantos += add; map.set(key, current); } if (name) { const key = `name:${name}__${keyWeek}`; const current = map.get(key) || { adelantos: 0 }; current.adelantos += add; map.set(key, current); } } return map; }
+    function render() { const from = filtroDesde.value ? new Date(`${filtroDesde.value}T00:00:00`) : null; const to = filtroHasta.value ? new Date(`${filtroHasta.value}T23:59:59.999`) : null; const list = rows.filter((r) => inRange(r, from, to)); const adelantosMap = buildWeeklyAdelantosMap(from, to); const merged = list.map((r) => { const trabajadorId = r.trabajador_id || 'sin_trabajador'; const semanaKey = dateISO(startOfWeek(toDate(r.fecha_creacion || r.fecha_semana || r.created_at || r.createdat) || new Date())); const wk = `${trabajadorId}__${semanaKey}`; const wn = `name:${normalizeWorkerName(workerName(r))}__${semanaKey}`; const adelantoInfo = adelantosMap.get(wk) || adelantosMap.get(wn); const adelantos = Number(adelantoInfo?.adelantos ?? r.adelantos_semana ?? 0); const totalProductos = Number(r.total_productos_semana || 0); const pago = Number(r.pago_semana || 0); return { ...r, adelantos_calc: adelantos, productos_calc: totalProductos, pago_calc: pago, neto_calc: Math.max(0, pago - adelantos), total_global_calc: Number(r.total_global_semana || 0) }; }); const totalPago = merged.reduce((a, b) => a + Number(b.pago_calc || 0), 0); const totalProductos = merged.reduce((a, b) => a + Number(b.productos_calc || 0), 0); const totalAdelantos = merged.reduce((a, b) => a + Number(b.adelantos_calc || 0), 0); productosText.textContent = String(totalProductos); saldoNetoText.textContent = money(totalPago); adelantosText.textContent = money(totalAdelantos); if (!merged.length) { body.innerHTML = '<tr><td colspan="5" class="empty-state">No hay registros para el filtro seleccionado.</td></tr>'; return; } body.innerHTML = merged.map((r) => { const label = weekLabel(r.fecha_creacion || r.fecha_semana || r.created_at || r.createdat); const notes = r.notas ? `<span class="subtext">${esc(r.notas)}</span>` : ''; return `<tr><td>${esc(workerName(r))}<span class="subtext">Semana: ${esc(label)}${notes ? '<br>' + notes : ''}</span></td><td>${money(r.pago_calc)}</td><td><span class="mini-pill">${esc(String(r.productos_calc ?? 0))} prod</span><span class="subtext">Comisión: ${money(r.pago_calc)}</span></td><td>${money(r.adelantos_calc)}</td><td><button type="button" class="delete-btn-icon" data-role="delete" data-id="${r.id}" aria-label="Eliminar registro">×</button></td></tr>`; }).join(''); body.querySelectorAll('[data-role="delete"]').forEach((btn) => btn.addEventListener('click', () => deleteRow(btn.dataset.id))); }
+    async function deleteRow(id) { if (!confirm('¿Eliminar este registro de fabricación?')) return; const { error } = await s.from('fabricacion').delete().eq('id', id); if (error) { alert('Error: ' + error.message); return; } await loadProduction(); await loadAdelantos(); render(); }
+    filtroDesde.addEventListener('change', render); filtroHasta.addEventListener('change', render); filtrarBtn.addEventListener('click', render); logoutBtn.addEventListener('click', async () => { await s.auth.signOut(); window.location.href = './login.html'; });
+    (async () => { await protect(); const today = new Date(); filtroDesde.value = dateISO(today); filtroHasta.value = dateISO(today); await loadTrabajadores(); await loadProduction(); await loadAdelantos(); render(); })();
+  </script>
+</body>
+</html>

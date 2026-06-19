@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stock | CECI</title>
+  <link rel="stylesheet" href="./css/styles.css" />
+  <style>
+    .stock-page .clientes-layout{grid-template-columns:minmax(0, 1.08fr) minmax(0, 1.42fr);}
+    .stock-page .form-card{position:sticky;top:24px;}
+    .stock-page .stock-meta-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}
+    .stock-page .toggle-box{border:1px solid var(--border);background:rgba(255,255,255,.88);border-radius:16px;padding:14px 14px 12px;display:flex;flex-direction:column;gap:8px;}
+    .stock-page .toggle-box .toggle-head{display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:700;color:var(--text);}
+    .stock-page .worker-box{
+  border:1px solid var(--border);
+  background:linear-gradient(180deg, #fff6ef 0%, #f7e7da 100%);
+  border-radius:16px;
+  padding:14px;
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+}
+    .stock-page .worker-box-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;}
+    .stock-page .worker-box-head span{font-weight:700;color:var(--green-dark);}
+    .stock-page .worker-box-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(160px,220px);gap:12px;align-items:end;}
+    .stock-page .worker-inline-label{display:flex;flex-direction:column;gap:8px;}
+    .stock-page .product-worker-pill{display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:4px 10px;border-radius:999px;background:rgba(24,168,82,.1);color:var(--green-dark);font-size:.82rem;font-weight:700;}
+    .stock-page .product-worker-pill.is-empty{background:rgba(193,70,70,.1);color:var(--danger);}
+    .stock-page .product-commission{display:inline-flex;align-items:center;min-height:28px;padding:4px 10px;border-radius:999px;background:rgba(24,168,82,.08);color:var(--green-dark);font-size:.82rem;font-weight:700;}
+    .stock-page .stock-actions-group{display:flex;justify-content:flex-end;align-items:center;gap:8px;flex-wrap:nowrap;}
+    .stock-page .stock-badge-ok,.stock-page .stock-badge-low,.stock-page .stock-badge-empty{display:inline-flex;align-items:center;padding:6px 10px;border-radius:999px;font-size:.8rem;font-weight:700;}
+    .stock-page .stock-badge-empty{background:rgba(193,70,70,.12);color:#c14646;}
+    .stock-page .stock-badge-low{background:rgba(214,133,46,.14);color:#b96a18;}
+    .stock-page .stock-badge-ok{background:rgba(24,168,82,.14);color:#2f7d57;}
+    @media (max-width: 1100px){.stock-page .clientes-layout{grid-template-columns:1fr;}.stock-page .form-card{position:static;}.stock-page .stock-meta-grid{grid-template-columns:1fr;}.stock-page .worker-box-fields{grid-template-columns:1fr;}}
+  </style>
+</head>
+<body>
+  <div class="brand-grain-bg" aria-hidden="true"><div class="brand-grain-layer brand-grain-layer-one"></div><div class="brand-grain-layer brand-grain-layer-two"></div><div class="brand-grain-layer brand-grain-layer-three"></div></div>
+  <main class="clientes-page stock-page">
+    <div class="clientes-shell">
+      <header class="topbar">
+        <div class="brand-block"><h1>Inventario / Stock</h1><p>Gestiona muebles, materiales y controla comisión de fabricación por trabajador.</p></div>
+        <div class="topbar-actions"><a href="./dashboard.html" class="dashboard-icon-btn" aria-label="Volver al dashboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg></a><button id="logoutBtn" class="danger-btn" type="button">Cerrar sesión</button></div>
+      </header>
+      <section class="clientes-layout">
+        <article class="card form-card">
+          <div class="section-title"><h2 id="titleForm">Nuevo producto</h2><p id="subtitleForm">Registra productos de mobiliario y materiales.</p></div>
+          <form id="stockForm">
+            <input type="hidden" id="editingId" />
+            <label>Nombre<input type="text" id="nombre" required placeholder="Ej. Silla comedor" /></label>
+            <label>Tipo<select id="tipo" required><option value="">Selecciona</option><option value="mueble">Mueble</option><option value="material">Material</option><option value="servicio">Servicio</option></select></label>
+            <div class="worker-box" id="workerBox"><div class="worker-box-head"><span>Trabajador</span><label class="toggle-field" style="margin:0;flex-direction:row;align-items:center;gap:10px;font-weight:700;"><input type="checkbox" id="tTrabajador" /><span>Activar</span></label></div><div class="worker-box-fields"><label class="worker-inline-label"><span>Selecciona un trabajador</span><select id="trabajadorId" disabled><option value="">Selecciona un trabajador</option></select></label><label class="worker-inline-label"><span>Comisión</span><input type="number" id="comision" min="0" step="0.01" disabled placeholder="Ej. 35.00" /></label></div></div>
+            <div class="stock-meta-grid">
+              <label class="toggle-box"><div class="toggle-head"><span>Color</span></div><div class="toggle-field-inner"><input type="checkbox" id="tColor" /><input type="text" id="color" disabled placeholder="Ej. Nogal" /></div></label>
+              <label class="toggle-box"><div class="toggle-head"><span>Modelo</span></div><div class="toggle-field-inner"><input type="checkbox" id="tModelo" /><input type="text" id="modelo" disabled placeholder="Ej. M-120" /></div></label>
+              <label class="toggle-box"><div class="toggle-head"><span>Costo</span></div><div class="toggle-field-inner"><input type="checkbox" id="tCosto" /><input type="number" id="costo" min="0" step="0.01" disabled placeholder="Ej. 120.00" /></div></label>
+              <label class="toggle-box"><div class="toggle-head"><span>Precio venta</span></div><div class="toggle-field-inner"><input type="checkbox" id="tPrecio" /><input type="number" id="precio" min="0" step="0.01" disabled placeholder="Ej. 250.00" /></div></label>
+              <label class="toggle-box"><div class="toggle-head"><span>Cantidad</span></div><div class="toggle-field-inner"><input type="checkbox" id="tCantidad" /><input type="number" id="cantidad" min="0" step="1" disabled placeholder="Ej. 10" /></div></label>
+              <label class="toggle-box"><div class="toggle-head"><span>Stock mínimo</span></div><div class="toggle-field-inner"><input type="checkbox" id="tMin" /><input type="number" id="minimo" min="0" step="1" disabled placeholder="Ej. 2" /></div></label>
+            </div>
+            <label>Descripción<textarea id="descripcion" placeholder="Opcional"></textarea></label>
+            <div class="form-actions"><button class="primary-btn" type="submit" id="saveBtn">Guardar</button><button type="button" class="secondary-btn" id="resetBtn">Limpiar</button></div>
+            <p id="msg" class="form-message"></p>
+          </form>
+        </article>
+        <article class="card">
+          <div class="table-toolbar" style="display:flex;gap:12px;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;"><div><h2 style="margin-bottom:4px;">Catálogo de stock</h2><p style="color:var(--muted);">Busca, edita y controla el stock bajo.</p></div><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;"><label class="stock-filter-pill"><input type="checkbox" id="soloBajo" /><span>Solo stock bajo</span></label><input type="text" id="buscar" class="search-input" placeholder="Buscar por nombre, color, modelo..." /></div></div>
+          <div class="table-wrap"><table><thead><tr><th>Producto</th><th>Tipo</th><th>Color</th><th>Modelo</th><th>Trabajador</th><th>Comisión</th><th>Cantidad</th><th>Mín.</th><th>Alerta</th><th>Costo</th><th>Precio</th><th></th></tr></thead><tbody id="body"><tr><td colspan="12" class="empty-state">Cargando productos...</td></tr></tbody></table></div>
+        </article>
+      </section>
+    </div>
+  </main>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="./js/supabase.js"></script>
+  <script src="./js/currency.js"></script>
+  <script>
+    const s = window.supabaseClient; if (!s) throw new Error('No se encontró window.supabaseClient. Verifica js/supabase.js');
+    const q = (id) => document.getElementById(id);
+    const logoutBtn = q('logoutBtn'), form = q('stockForm'), body = q('body'), msg = q('msg'), buscar = q('buscar'), soloBajo = q('soloBajo'), saveBtn = q('saveBtn'), resetBtn = q('resetBtn'), editingId = q('editingId'), nombre = q('nombre'), tipo = q('tipo'), color = q('color'), modelo = q('modelo'), costo = q('costo'), precio = q('precio'), cantidad = q('cantidad'), minimo = q('minimo'), descripcion = q('descripcion'), tColor = q('tColor'), tModelo = q('tModelo'), tCosto = q('tCosto'), tPrecio = q('tPrecio'), tCantidad = q('tCantidad'), tMin = q('tMin'), tTrabajador = q('tTrabajador'), trabajadorId = q('trabajadorId'), comision = q('comision');
+    let rows = [], trabajadores = [];
+    const esc = (v) => String(v ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
+    const formatMoney = (v) => money(v);
+    const dateISO = (d = new Date()) => { const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`; };
+    const startOfWeek = (date) => { const d = new Date(date); const day = (d.getDay() + 6) % 7; d.setHours(0,0,0,0); d.setDate(d.getDate() - day); return d; };
+    async function protect() { const { data, error } = await s.auth.getUser(); if (error || !data?.user) window.location.href = './login.html'; }
+    function setMsg(t, c = '#7e7066') { msg.textContent = t; msg.style.color = c; }
+    function bind(cb, input) { const sync = () => { input.disabled = !cb.checked; if (!cb.checked) input.value = ''; }; cb.addEventListener('change', sync); sync(); }
+    function syncWorkerFields() { const enabled = tTrabajador.checked; trabajadorId.disabled = !enabled; comision.disabled = !enabled; if (!enabled) { trabajadorId.value = ''; comision.value = ''; } }
+    function isUnique(p) { return ['mueble', 'servicio'].includes(String(p.tipo_producto || '').toLowerCase()) && Number(p.cantidad || 0) <= 0; }
+    function loadForm(prod) { editingId.value = prod?.id || ''; nombre.value = prod?.nombre || ''; tipo.value = prod?.tipo_producto || ''; descripcion.value = prod?.descripcion || ''; [[tColor, color, prod?.color], [tModelo, modelo, prod?.modelo], [tCosto, costo, prod?.costo], [tPrecio, precio, prod?.precio_venta], [tCantidad, cantidad, prod?.cantidad], [tMin, minimo, prod?.stock_alert_min]].forEach(([cb, inp, val]) => { cb.checked = val !== null && val !== undefined && String(val).trim() !== ''; inp.disabled = !cb.checked; inp.value = cb.checked ? val : ''; }); tTrabajador.checked = !!prod?.trabajador_id; trabajadorId.value = prod?.trabajador_id || ''; comision.value = prod?.comision ?? ''; syncWorkerFields(); }
+    function resetForm() { form.reset(); editingId.value = ''; [[tColor, color], [tModelo, modelo], [tCosto, costo], [tPrecio, precio], [tCantidad, cantidad], [tMin, minimo]].forEach(([cb, inp]) => { cb.checked = false; inp.disabled = true; inp.value = ''; }); tTrabajador.checked = false; trabajadorId.value = ''; comision.value = ''; syncWorkerFields(); setMsg(''); }
+    function isLow(p) { return Number(p.cantidad || 0) <= Number(p.stock_alert_min || 0); }
+    function workerLabel(id) { const w = trabajadores.find((x) => x.id === id); return w ? `${w.nombres || ''} ${w.apellidos || ''}`.trim() : ''; }
+    async function ensureFabricacionForProduct(prod, quantity, previousQuantity = 0) {
+      if (!prod || String(prod.tipo_producto || '').toLowerCase() !== 'mueble' || !prod.trabajador_id) return;
+      const fechaRegistro = prod.fecha_registro ? new Date(prod.fecha_registro) : new Date();
+      const fechaSemana = dateISO(startOfWeek(fechaRegistro));
+      const qtyNow = Number(quantity || 0);
+      const qtyPrev = Number(previousQuantity || 0);
+      const comisionUnit = Number(prod.comision || 0);
+      const deltaQty = qtyNow - qtyPrev;
+      const deltaComision = comisionUnit * deltaQty;
+      const { data: existing, error: findError } = await s.from('fabricacion').select('id,total_productos_semana,pago_semana,deuda_semana,adelantos_semana').eq('trabajador_id', prod.trabajador_id).eq('fecha_semana', fechaSemana).maybeSingle();
+      if (findError) throw findError;
+      const totalProductos = Math.max(0, Number(existing?.total_productos_semana || 0) + deltaQty);
+      const pagoSemana = Math.max(0, Number(existing?.pago_semana || 0) + deltaComision);
+      const adelantos = Number(existing?.adelantos_semana || 0);
+      const deuda = Math.max(0, pagoSemana - adelantos);
+      const payload = { trabajador_id: prod.trabajador_id, fecha_semana: fechaSemana, pago_semana: pagoSemana, total_productos_semana: totalProductos, total_global_semana: pagoSemana, deuda_semana: deuda, adelantos_semana: adelantos };
+      let fabricacionId = existing?.id || null;
+      if (existing?.id) { const { error: upErr } = await s.from('fabricacion').update(payload).eq('id', existing.id); if (upErr) throw upErr; }
+      else { const { data: created, error: insErr } = await s.from('fabricacion').insert(payload).select('id').single(); if (insErr) throw insErr; fabricacionId = created.id; }
+      const snapshotName = prod.modelo ? `${prod.nombre || 'Producto'} · ${prod.modelo}` : (prod.color ? `${prod.nombre || 'Producto'} · ${prod.color}` : (prod.nombre || 'Producto'));
+      const { error: detErr } = await s.from('fabricacion_detalles').insert([{ fabricacion_id: fabricacionId, producto_id: prod.id, producto_snapshot: snapshotName, cantidad: qtyNow }]);
+      if (detErr) throw detErr;
+    }
+    function render() { const term = buscar.value.trim().toLowerCase(); const list = rows.filter((p) => { if (p.es_activo !== true) return false; if (soloBajo.checked && !isLow(p)) return false; if (!term) return true; return [p.nombre, p.tipo_producto, p.color, p.modelo, p.descripcion, workerLabel(p.trabajador_id), p.comision].join(' ').toLowerCase().includes(term); }); body.innerHTML = list.length ? list.map((p) => { const worker = workerLabel(p.trabajador_id); const tipoLabel = p.tipo_producto === 'mueble' ? 'Mueble' : p.tipo_producto === 'material' ? 'Material' : 'Servicio'; const unique = isUnique(p); return `<tr><td><strong>${esc(p.nombre)}</strong>${p.descripcion ? `<br><span style="color:var(--muted);font-size:.9rem;">${esc(p.descripcion)}</span>` : ''}${unique ? `<br><span class="stock-badge-empty" style="margin-top:6px;">Producto único</span>` : ''}</td><td>${esc(tipoLabel)}</td><td>${esc(p.color || '-')}</td><td>${esc(p.modelo || '-')}</td><td>${worker ? `<span class="product-worker-pill">${esc(worker)}</span>` : '<span class="product-worker-pill is-empty">Sin trabajador</span>'}</td><td>${p.comision != null ? `<span class="product-commission">${formatMoney(p.comision)}</span>` : '-'}</td><td>${p.cantidad != null && p.cantidad !== '' ? Number(p.cantidad) : '-'}</td><td>${p.stock_alert_min != null && p.stock_alert_min !== '' ? Number(p.stock_alert_min) : '-'}</td><td>${isLow(p) ? '<span class="stock-badge-low">Stock bajo</span>' : '<span class="stock-badge-ok">OK</span>'}</td><td>${p.costo != null ? formatMoney(p.costo) : '-'}</td><td>${p.precio_venta != null ? formatMoney(p.precio_venta) : '-'}</td><td><div class="stock-actions-group"><button class="secondary-btn" data-role="edit" data-id="${p.id}">Editar</button><button class="delete-btn-icon" data-role="del" data-id="${p.id}">×</button></div></td></tr>`; }).join('') : '<tr><td colspan="12" class="empty-state">No hay productos para mostrar.</td></tr>'; body.querySelectorAll('[data-role="edit"]').forEach((b) => b.addEventListener('click', () => loadForm(rows.find((r) => r.id === b.dataset.id)))); body.querySelectorAll('[data-role="del"]').forEach((b) => b.addEventListener('click', () => delRow(b.dataset.id))); }
+    async function loadTrabajadores() { const { data, error } = await s.from('trabajadores').select('id,nombres,apellidos,activo').eq('activo', true).order('nombres', { ascending: true }); if (!error) trabajadores = data || []; trabajadorId.innerHTML = '<option value="">Selecciona un trabajador</option>' + trabajadores.map((t) => `<option value="${t.id}">${esc(`${t.nombres || ''} ${t.apellidos || ''}`.trim())}</option>`).join(''); }
+    async function load() { const { data, error } = await s.from('productos').select('*').eq('es_activo', true).order('nombre', { ascending: true }); if (error) { body.innerHTML = `<tr><td colspan="12" class="empty-state">Error: ${esc(error.message)}</td></tr>`; return; } rows = data || []; render(); }
+    async function delRow(id) { if (!confirm('¿Eliminar este producto?')) return; const { error } = await s.from('productos').update({ es_activo: false, deleted_at: new Date().toISOString() }).eq('id', id); if (error) { alert('Error: ' + error.message); return; } await load(); }
+    form.addEventListener('submit', async (e) => { e.preventDefault(); const rawCantidad = cantidad.value; const cantidadVal = tCantidad.checked && rawCantidad !== '' ? Number(rawCantidad) : null; const uniqueMode = ['mueble', 'servicio'].includes(tipo.value) && (!tCantidad.checked || rawCantidad === ''); const prev = editingId.value ? rows.find((r) => r.id === editingId.value) : null; const payload = { nombre: nombre.value.trim(), tipo_producto: tipo.value, color: tColor.checked ? color.value.trim() : null, modelo: tModelo.checked ? modelo.value.trim() : null, costo: tCosto.checked && costo.value !== '' ? Number(costo.value) : null, precio_venta: tPrecio.checked && precio.value !== '' ? Number(precio.value) : null, cantidad: uniqueMode ? 0 : (cantidadVal ?? 0), stock_alert_min: tMin.checked && minimo.value !== '' ? Number(minimo.value) : 0, descripcion: descripcion.value.trim() || null, trabajador_id: tTrabajador.checked && trabajadorId.value ? trabajadorId.value : null, comision: tTrabajador.checked && comision.value !== '' ? Number(comision.value) : null, fecha_registro: new Date().toISOString(), es_activo: true, deleted_at: null }; if (!payload.nombre || !payload.tipo_producto) return setMsg('Completa nombre y tipo.', '#c14646'); if (tTrabajador.checked && !payload.trabajador_id) return setMsg('Selecciona un trabajador.', '#c14646'); if (tTrabajador.checked && (payload.comision === null || Number.isNaN(payload.comision))) return setMsg('Ingresa una comisión válida.', '#c14646'); saveBtn.disabled = true; const query = editingId.value ? s.from('productos').update(payload).eq('id', editingId.value) : s.from('productos').insert(payload); const { data: saved, error } = await query.select('*').single(); if (error) { setMsg('Error: ' + error.message, '#c14646'); saveBtn.disabled = false; return; } try { if (saved && String(saved.tipo_producto || '').toLowerCase() === 'mueble' && saved.trabajador_id) await ensureFabricacionForProduct(saved, Number(saved.cantidad || 0), Number(prev?.cantidad || 0)); } catch (fabErr) { setMsg('Guardado, pero falló fabricación: ' + fabErr.message, '#c14646'); saveBtn.disabled = false; await load(); return; } setMsg('Guardado correctamente.', '#2f7d57'); resetForm(); await load(); saveBtn.disabled = false; });
+    resetBtn.addEventListener('click', resetForm); buscar.addEventListener('input', render); soloBajo.addEventListener('change', render); tTrabajador.addEventListener('change', syncWorkerFields); logoutBtn.addEventListener('click', async () => { await s.auth.signOut(); window.location.href = './login.html'; }); [[tColor, color], [tModelo, modelo], [tCosto, costo], [tPrecio, precio], [tCantidad, cantidad], [tMin, minimo]].forEach(([cb, inp]) => bind(cb, inp));
+    (async () => { await protect(); await loadTrabajadores(); await load(); })();
+  </script>
+</body>
+</html>
